@@ -54,7 +54,7 @@ days = ["Sat", "Sun"]
 
 All monetary rates are AUD and should be entered on the same GST basis as the plan charges you want to compare; the tool does not add tax. `discount_applies_to` is either `"usage"` or `"usage_and_supply"`. The configured percentage discount is assumed to apply for the entire observed period. A solar feed-in rate is applied to positive values from the configured export registers. Import and export register IDs must not overlap. The `register_id` is the fourth field (column D) of each NEM12 `200` record. Check your file's `200` records to identify the IDs to configure.
 
-This version supports time-, weekday-, and month-based usage rates, daily supply charges, percentage discounts, and solar feed-in credits. Public-holiday rules, demand charges, and controlled-load rates are not modeled. It expects selected register streams to have a complete set of interval values for each date present in the file; daylight-saving interval counts are interpreted using the configured timezone.
+This version supports time-, weekday-, and month-based usage rates, daily supply charges, percentage discounts, and solar feed-in credits. Public-holiday rules, demand charges, and controlled-load rates are not modeled. Each selected register must have a complete set of interval values for each date. DST days may contain the normal 24-hour number of readings or the actual shorter/longer number for that local day. Normal-width records are priced using their nominal local clock slots; shorter/longer DST records are mapped through the configured timezone. If your provider uses normal-width records on DST dates, confirm its convention for the skipped or repeated clock hour before relying on time-of-use prices around that hour.
 
 ## Compare
 

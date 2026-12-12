@@ -63,22 +63,36 @@ pub fn compare(usage: &UsageData, config: &PlanConfig) -> Result<Vec<PlanResult>
             "interval length {} does not divide the day {date} in {timezone}",
             usage.interval_minutes
         );
-        let expected = elapsed as usize / usage.interval_minutes as usize;
+        let elapsed_interval_count = elapsed as usize / usage.interval_minutes as usize;
+        let wall_clock_interval_count = (1440 / usage.interval_minutes) as usize;
+        let uses_wall_clock_slots = intervals.len() == wall_clock_interval_count;
         ensure!(
-            intervals.len() == expected,
-            "register {register_id:?} on {date} has {} interval values; expected {expected} for {timezone}",
-            intervals.len()
+            uses_wall_clock_slots || intervals.len() == elapsed_interval_count,
+            "register {register_id:?} on {date} has {} interval values; expected {wall_clock_interval_count} wall-clock slots or {elapsed_interval_count} for {timezone}",
+            intervals.len(),
         );
+        let expected = if uses_wall_clock_slots {
+            wall_clock_interval_count
+        } else {
+            elapsed_interval_count
+        };
         ensure!(
             intervals.iter().all(|interval| interval.index < expected),
             "register {register_id:?} on {date} has an interval outside the local day"
         );
         for interval in intervals {
-            let utc_time = start
-                + chrono::Duration::minutes(
-                    (interval.index as u32 * usage.interval_minutes) as i64,
-                );
-            let local_time = utc_time.with_timezone(&timezone).naive_local();
+            let local_time = if uses_wall_clock_slots {
+                local_start
+                    + chrono::Duration::minutes(
+                        (interval.index as u32 * usage.interval_minutes) as i64,
+                    )
+            } else {
+                let utc_time = start
+                    + chrono::Duration::minutes(
+                        (interval.index as u32 * usage.interval_minutes) as i64,
+                    );
+                utc_time.with_timezone(&timezone).naive_local()
+            };
             let is_export = export_registers.contains(register_id);
             daily_values
                 .entry(date)
@@ -255,6 +269,43 @@ mod tests {
         };
 
         assert!(compare(&usage, &config).is_ok());
+    }
+
+    #[test]
+    fn accepts_fixed_width_records_on_both_daylight_saving_transitions() {
+        let intervals = ["2026-04-05", "2026-10-04"]
+            .into_iter()
+            .flat_map(|date| (0..48).map(move |index| interval(date, index, "B1", "0.1")))
+            .collect();
+        let usage = UsageData {
+            interval_minutes: 30,
+            intervals,
+        };
+        let config = PlanConfig {
+            usage: UsageSettings {
+                timezone: "Australia/Sydney".to_owned(),
+                import_register_ids: vec!["B1".to_owned()],
+                export_register_ids: vec![],
+            },
+            plans: vec![Plan {
+                name: "Flat".to_owned(),
+                daily_supply_charge: Decimal::ZERO,
+                solar_feed_in_rate: Decimal::ZERO,
+                discount_percent: Decimal::ZERO,
+                discount_applies_to: DiscountAppliesTo::Usage,
+                usage_rates: vec![UsageRate {
+                    name: "all day".to_owned(),
+                    rate_per_kwh: Decimal::ONE,
+                    start: None,
+                    end: None,
+                    days: None,
+                    months: None,
+                }],
+            }],
+        };
+
+        let result = compare(&usage, &config).unwrap().remove(0);
+        assert_eq!(result.period_cost, "9.6".parse::<Decimal>().unwrap());
     }
 
     #[test]
