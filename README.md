@@ -14,7 +14,7 @@ Create a `plans.toml` file. Times are local to the configured IANA timezone; int
 
 ```toml
 [usage]
-timezone = "Australia/Sydney"
+timezone = "Australia/Sydney" # Tariff's local timezone, including daylight saving
 import_register_ids = ["B1"]
 export_register_ids = ["E1"]
 
@@ -54,7 +54,7 @@ days = ["Sat", "Sun"]
 
 All monetary rates are AUD and should be entered on the same GST basis as the plan charges you want to compare; the tool does not add tax. `discount_applies_to` is either `"usage"` or `"usage_and_supply"`. The configured percentage discount is assumed to apply for the entire observed period. A solar feed-in rate is applied to positive values from the configured export registers. Import and export register IDs must not overlap. The `register_id` is the fourth field (column D) of each NEM12 `200` record. Check your file's `200` records to identify the IDs to configure.
 
-This version supports time-, weekday-, and month-based usage rates, daily supply charges, percentage discounts, and solar feed-in credits. Public-holiday rules, demand charges, and controlled-load rates are not modeled. Each selected register must have a complete set of interval values for each date. DST days may contain the normal 24-hour number of readings or the actual shorter/longer number for that local day. Normal-width records are priced using their nominal local clock slots; shorter/longer DST records are mapped through the configured timezone. If your provider uses normal-width records on DST dates, confirm its convention for the skipped or repeated clock hour before relying on time-of-use prices around that hour.
+This version supports time-, weekday-, and month-based usage rates, daily supply charges, percentage discounts, and solar feed-in credits. Public-holiday rules, demand charges, and controlled-load rates are not modeled. Usage dates and interval slots are interpreted in fixed Australian Eastern Standard Time (AEST, UTC+10), with no daylight-saving shift: each selected register must have a complete standard-day set of readings (48 for 30-minute intervals). Each interval is converted to the configured tariff timezone before matching its time, weekday, or month. This means the app accounts for the DST clock changes in `Australia/Sydney` plans, including the repeated local hour when daylight saving ends. The report's observed-day count remains based on the usage-file dates.
 
 ## Compare
 

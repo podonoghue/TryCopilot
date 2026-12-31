@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use anyhow::{Context, Result, ensure};
-use chrono::{NaiveDate, NaiveDateTime, TimeZone, Timelike};
+use chrono::{FixedOffset, NaiveDate, NaiveDateTime, TimeZone, Timelike};
 use rust_decimal::Decimal;
 
 use crate::{Plan, PlanConfig, UsageData};
@@ -36,68 +36,44 @@ pub fn compare(usage: &UsageData, config: &PlanConfig) -> Result<Vec<PlanResult>
         !by_day_register.is_empty(),
         "none of the configured register IDs were found in the NEM12 file"
     );
+    let first_usage_date = by_day_register.keys().map(|(_, date)| *date).min().unwrap();
+    let last_usage_date = by_day_register.keys().map(|(_, date)| *date).max().unwrap();
 
     let mut daily_values: BTreeMap<NaiveDate, Vec<(NaiveDateTime, Decimal, bool)>> =
         BTreeMap::new();
+    let standard_offset = FixedOffset::east_opt(10 * 60 * 60)
+        .context("invalid Australian Eastern Standard Time offset")?;
     for ((register_id, date), intervals) in by_day_register {
         let local_start = date
             .and_hms_opt(0, 0, 0)
             .context("invalid date at midnight")?;
-        let next_date = date.succ_opt().context("date is out of range")?;
-        let local_end = next_date
-            .and_hms_opt(0, 0, 0)
-            .context("invalid next date at midnight")?;
-        let start = timezone
-            .from_local_datetime(&local_start)
-            .single()
-            .with_context(|| format!("cannot resolve midnight on {date} in {timezone}"))?
-            .with_timezone(&chrono::Utc);
-        let end = timezone
-            .from_local_datetime(&local_end)
-            .single()
-            .with_context(|| format!("cannot resolve midnight on {next_date} in {timezone}"))?
-            .with_timezone(&chrono::Utc);
-        let elapsed = (end - start).num_minutes();
+        let expected = (1440 / usage.interval_minutes) as usize;
         ensure!(
-            elapsed > 0 && (elapsed as u32).is_multiple_of(usage.interval_minutes),
-            "interval length {} does not divide the day {date} in {timezone}",
-            usage.interval_minutes
+            intervals.len() == expected,
+            "register {register_id:?} on {date} has {} interval values; expected {expected} for a fixed-standard-time usage day",
+            intervals.len()
         );
-        let elapsed_interval_count = elapsed as usize / usage.interval_minutes as usize;
-        let wall_clock_interval_count = (1440 / usage.interval_minutes) as usize;
-        let uses_wall_clock_slots = intervals.len() == wall_clock_interval_count;
-        ensure!(
-            uses_wall_clock_slots || intervals.len() == elapsed_interval_count,
-            "register {register_id:?} on {date} has {} interval values; expected {wall_clock_interval_count} wall-clock slots or {elapsed_interval_count} for {timezone}",
-            intervals.len(),
-        );
-        let expected = if uses_wall_clock_slots {
-            wall_clock_interval_count
-        } else {
-            elapsed_interval_count
-        };
         ensure!(
             intervals.iter().all(|interval| interval.index < expected),
-            "register {register_id:?} on {date} has an interval outside the local day"
+            "register {register_id:?} on {date} has an interval outside the fixed-standard-time day"
         );
+        let start = standard_offset
+            .from_local_datetime(&local_start)
+            .single()
+            .with_context(|| format!("cannot resolve midnight on {date} in fixed AEST"))?
+            .with_timezone(&chrono::Utc);
         for interval in intervals {
-            let local_time = if uses_wall_clock_slots {
-                local_start
-                    + chrono::Duration::minutes(
-                        (interval.index as u32 * usage.interval_minutes) as i64,
-                    )
-            } else {
-                let utc_time = start
-                    + chrono::Duration::minutes(
-                        (interval.index as u32 * usage.interval_minutes) as i64,
-                    );
-                utc_time.with_timezone(&timezone).naive_local()
-            };
+            let utc_time = start
+                + chrono::Duration::minutes(
+                    (interval.index as u32 * usage.interval_minutes) as i64,
+                );
+            let local_time = utc_time.with_timezone(&timezone).naive_local();
             let is_export = export_registers.contains(register_id);
-            daily_values
-                .entry(date)
-                .or_default()
-                .push((local_time, interval.kwh, is_export));
+            daily_values.entry(local_time.date()).or_default().push((
+                local_time,
+                interval.kwh,
+                is_export,
+            ));
         }
     }
 
@@ -105,9 +81,7 @@ pub fn compare(usage: &UsageData, config: &PlanConfig) -> Result<Vec<PlanResult>
         !daily_values.is_empty(),
         "no selected usage intervals were found"
     );
-    let first_date = *daily_values.keys().next().unwrap();
-    let last_date = *daily_values.keys().next_back().unwrap();
-    let observed_days = (last_date - first_date).num_days() + 1;
+    let observed_days = (last_usage_date - first_usage_date).num_days() + 1;
     ensure!(observed_days > 0, "usage date range is invalid");
 
     let mut results = config
@@ -236,9 +210,9 @@ mod tests {
     }
 
     #[test]
-    fn calculates_daylight_saving_interval_count() {
+    fn calculates_fixed_standard_time_intervals_for_a_daylight_saving_date() {
         let mut intervals = Vec::new();
-        for index in 0..46 {
+        for index in 0..48 {
             intervals.push(interval("2025-10-05", index, "B1", "0.1"));
         }
         let usage = UsageData {
@@ -269,6 +243,80 @@ mod tests {
         };
 
         assert!(compare(&usage, &config).is_ok());
+    }
+
+    #[test]
+    fn prices_fixed_aest_intervals_in_the_daylight_aware_tariff_timezone() {
+        let config = PlanConfig {
+            usage: UsageSettings {
+                timezone: "Australia/Sydney".to_owned(),
+                import_register_ids: vec!["B1".to_owned()],
+                export_register_ids: vec![],
+            },
+            plans: vec![Plan {
+                name: "DST schedule".to_owned(),
+                daily_supply_charge: Decimal::ZERO,
+                solar_feed_in_rate: Decimal::ZERO,
+                discount_percent: Decimal::ZERO,
+                discount_applies_to: DiscountAppliesTo::Usage,
+                usage_rates: vec![
+                    UsageRate {
+                        name: "Sunday early".to_owned(),
+                        rate_per_kwh: Decimal::ONE,
+                        start: Some("00:00".to_owned()),
+                        end: Some("02:00".to_owned()),
+                        days: Some(vec!["Sun".to_owned()]),
+                        months: None,
+                    },
+                    UsageRate {
+                        name: "Sunday transition hour".to_owned(),
+                        rate_per_kwh: "2".parse().unwrap(),
+                        start: Some("02:00".to_owned()),
+                        end: Some("03:00".to_owned()),
+                        days: Some(vec!["Sun".to_owned()]),
+                        months: None,
+                    },
+                    UsageRate {
+                        name: "Sunday daytime".to_owned(),
+                        rate_per_kwh: "3".parse().unwrap(),
+                        start: Some("03:00".to_owned()),
+                        end: Some("24:00".to_owned()),
+                        days: Some(vec!["Sun".to_owned()]),
+                        months: None,
+                    },
+                    UsageRate {
+                        name: "Monday first hour".to_owned(),
+                        rate_per_kwh: "4".parse().unwrap(),
+                        start: Some("00:00".to_owned()),
+                        end: Some("01:00".to_owned()),
+                        days: Some(vec!["Mon".to_owned()]),
+                        months: None,
+                    },
+                    UsageRate {
+                        name: "Monday rest".to_owned(),
+                        rate_per_kwh: "5".parse().unwrap(),
+                        start: Some("01:00".to_owned()),
+                        end: Some("24:00".to_owned()),
+                        days: Some(vec!["Mon".to_owned()]),
+                        months: None,
+                    },
+                ],
+            }],
+        };
+
+        for (date, expected_cost) in [("2026-10-04", "138"), ("2026-04-05", "136")] {
+            let usage = UsageData {
+                interval_minutes: 30,
+                intervals: (0..48)
+                    .map(|index| interval(date, index, "B1", "1"))
+                    .collect(),
+            };
+            let result = compare(&usage, &config).unwrap().remove(0);
+            assert_eq!(
+                result.period_cost,
+                expected_cost.parse::<Decimal>().unwrap()
+            );
+        }
     }
 
     #[test]
