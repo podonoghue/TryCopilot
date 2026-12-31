@@ -1,0 +1,124 @@
+[usage]
+timezone = "Australia/Melbourne"
+import_register_ids = ["B1"]
+export_register_ids = ["E1"]
+
+[[plans]]
+name = "Solar Saver"
+daily_supply_charge = 1.17732
+solar_feed_in_rate = 0.08
+discount_percent = 0
+discount_applies_to = "usage"
+
+[[plans.usage_rates]]
+name = "Morning"
+rate_per_kwh = 0.21934
+start = "00:00"
+end = "15:00"
+#days = ["Mon", "Tue", "Wed", "Thu", "Fri","Sat", "Sun"]
+
+[[plans.usage_rates]]
+name = "Peak"
+rate_per_kwh = 0.38355
+start = "15:00"
+end = "21:00"
+days = ["Mon", "Tue", "Wed", "Thu", "Fri","Sat", "Sun"]
+
+[[plans.usage_rates]]
+name = "Late"
+rate_per_kwh = 0.21934
+start = "21:00"
+end = "24:00"
+days = ["Mon", "Tue", "Wed", "Thu", "Fri","Sat", "Sun"]
+
+[[plans]]
+name = "Smart Saver"
+daily_supply_charge = 1.02432
+solar_feed_in_rate = 0.08
+discount_percent = 0
+discount_applies_to = "usage"
+
+[[plans.usage_rates]]
+name = "Morning"
+rate_per_kwh = 0.19052
+start = "00:00"
+end = "15:00"
+days = ["Mon", "Tue", "Wed", "Thu", "Fri","Sat", "Sun"]
+
+[[plans.usage_rates]]
+name = "Peak"
+rate_per_kwh = 0.32505
+start = "15:00"
+end = "21:00"
+days = ["Mon", "Tue", "Wed", "Thu", "Fri","Sat", "Sun"]
+
+[[plans.usage_rates]]
+name = "Late"
+rate_per_kwh = 0.19052
+start = "21:00"
+end = "24:00"
+days = ["Mon", "Tue", "Wed", "Thu", "Fri","Sat", "Sun"]
+
+[[plans]]
+name = "AGL Solar Saver"
+daily_supply_charge = 1.19119
+solar_feed_in_rate = 0.08
+discount_percent = 0
+discount_applies_to = "usage"
+
+[[plans.usage_rates]]
+name = "Morning"
+rate_per_kwh = 0.22165
+start = "00:00"
+end = "15:00"
+days = ["Mon", "Tue", "Wed", "Thu", "Fri","Sat", "Sun"]
+
+[[plans.usage_rates]]
+name = "Peak"
+rate_per_kwh = 0.37807
+start = "15:00"
+end = "21:00"
+days = ["Mon", "Tue", "Wed", "Thu", "Fri","Sat", "Sun"]
+
+[[plans.usage_rates]]
+name = "Late"
+rate_per_kwh = 0.22165
+start = "21:00"
+end = "24:00"
+days = ["Mon", "Tue", "Wed", "Thu", "Fri","Sat", "Sun"]
+
+[[plans]]
+name = "AGL Night Saver EV"
+daily_supply_charge = 1.02432
+solar_feed_in_rate = 0.005
+discount_percent = 0
+discount_applies_to = "usage"
+
+[[plans.usage_rates]]
+name = "Night"
+rate_per_kwh = 0.21527
+start = "00:00"
+end = "6:00"
+days = ["Mon", "Tue", "Wed", "Thu", "Fri","Sat", "Sun"]
+
+[[plans.usage_rates]]
+name = "Morning"
+rate_per_kwh = 0.21527
+start = "06:00"
+end = "15:00"
+days = ["Mon", "Tue", "Wed", "Thu", "Fri","Sat", "Sun"]
+
+[[plans.usage_rates]]
+name = "Peak"
+rate_per_kwh = 0.36718
+start = "15:00"
+end = "21:00"
+days = ["Mon", "Tue", "Wed", "Thu", "Fri","Sat", "Sun"]
+
+[[plans.usage_rates]]
+name = "Late"
+rate_per_kwh = 0.22165
+start = "21:00"
+end = "24:00"
+days = ["Mon", "Tue", "Wed", "Thu", "Fri","Sat", "Sun"]
+
